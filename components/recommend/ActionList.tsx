@@ -16,6 +16,14 @@ export interface ActionItem {
   source: string;
   verified: boolean;
   status: "considering" | "adopted" | "rejected" | null;
+  systemicLeverId?: string | null;
+}
+
+export interface SystemicLeverSummary {
+  id: string;
+  title: string;
+  description: string;
+  actionUrl: string;
 }
 
 type Status = ActionItem["status"];
@@ -29,7 +37,15 @@ const EFFORT_VARIANT: Record<
   high: "warning",
 };
 
-export function ActionList({ items, scaleMax }: { items: ActionItem[]; scaleMax: number }) {
+export function ActionList({
+  items,
+  scaleMax,
+  levers = {},
+}: {
+  items: ActionItem[];
+  scaleMax: number;
+  levers?: Record<string, SystemicLeverSummary>;
+}) {
   const [statuses, setStatuses] = React.useState<Record<string, Status>>(
     Object.fromEntries(items.map((i) => [i.id, i.status])),
   );
@@ -55,6 +71,11 @@ export function ActionList({ items, scaleMax }: { items: ActionItem[]; scaleMax:
     <ol className="space-y-3">
       {items.map((item, i) => {
         const status = statuses[item.id];
+        const lever =
+          item.systemicLeverId ? levers[item.systemicLeverId] : undefined;
+        const showLever =
+          lever && (status === "adopted" || status === "considering");
+
         return (
           <li key={item.id}>
             <Card>
@@ -94,13 +115,34 @@ export function ActionList({ items, scaleMax }: { items: ActionItem[]; scaleMax:
                       onClick={() => setStatus(item.id, s)}
                     >
                       {s === "adopted"
-                        ? "Adopted"
+                        ? "Adopted ✓"
                         : s === "considering"
                           ? "Considering"
                           : "Not for me"}
                     </Button>
                   ))}
                 </div>
+
+                {/* Systemic lever disclosure — only shown when engaged (adopted/considering). */}
+                {showLever && (
+                  <details className="rounded-md border border-primary/20 bg-primary/5 text-sm">
+                    <summary className="cursor-pointer select-none px-3 py-2 font-medium text-primary">
+                      🌍 Bigger picture
+                    </summary>
+                    <div className="space-y-2 px-3 pb-3 pt-2">
+                      <p className="font-medium">{lever.title}</p>
+                      <p className="text-muted-foreground">{lever.description}</p>
+                      <a
+                        href={lever.actionUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-medium text-primary underline-offset-4 hover:underline"
+                      >
+                        Take systemic action ↗
+                      </a>
+                    </div>
+                  </details>
+                )}
               </CardContent>
             </Card>
           </li>

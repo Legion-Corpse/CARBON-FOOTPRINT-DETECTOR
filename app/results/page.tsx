@@ -227,6 +227,9 @@ export default async function ResultsPage() {
           <Link href="/check-in">Weekly check-in</Link>
         </Button>
         <Button asChild variant="ghost">
+          <Link href="/pods">My pods</Link>
+        </Button>
+        <Button asChild variant="ghost">
           <Link href="/onboarding/survey">Edit my answers</Link>
         </Button>
       </div>

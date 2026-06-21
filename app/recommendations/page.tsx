@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 import { rankActions } from "@/lib/recommend";
 import type { ActionCardInput } from "@/lib/recommend/types";
 import type { ProfileInput } from "@/lib/estimate/types";
-import { ActionList, type ActionItem } from "@/components/recommend/ActionList";
+import { ActionList, type ActionItem, type SystemicLeverSummary } from "@/components/recommend/ActionList";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -37,10 +37,18 @@ export default async function RecommendationsPage() {
     );
   }
 
-  const [cards, userActions] = await Promise.all([
+  const [cards, userActions, leverRows] = await Promise.all([
     prisma.actionCard.findMany(),
     prisma.userAction.findMany({ where: { userId: session.user.id } }),
+    prisma.systemicLever.findMany(),
   ]);
+
+  const levers: Record<string, SystemicLeverSummary> = Object.fromEntries(
+    leverRows.map((l) => [
+      l.id,
+      { id: l.id, title: l.title, description: l.description, actionUrl: l.actionUrl },
+    ]),
+  );
 
   const cardInputs: ActionCardInput[] = cards.map((c) => ({
     id: c.id,
@@ -79,6 +87,7 @@ export default async function RecommendationsPage() {
     source: r.source,
     verified: r.verified,
     status: statusById.get(r.id) ?? null,
+    systemicLeverId: r.systemicLeverId,
   }));
 
   const scaleMax = items.reduce((m, i) => Math.max(m, i.impactConfidenceHigh), 0);
@@ -116,12 +125,15 @@ export default async function RecommendationsPage() {
           </CardContent>
         </Card>
       ) : (
-        <ActionList items={items} scaleMax={scaleMax} />
+        <ActionList items={items} scaleMax={scaleMax} levers={levers} />
       )}
 
-      <div className="flex gap-3 border-t pt-4">
+      <div className="flex flex-wrap gap-3 border-t pt-4">
         <Button asChild variant="outline">
           <Link href="/check-in">Do a weekly check-in →</Link>
+        </Button>
+        <Button asChild variant="ghost">
+          <Link href="/levers">Systemic levers</Link>
         </Button>
         <Button asChild variant="ghost">
           <Link href="/results">Back to results</Link>
