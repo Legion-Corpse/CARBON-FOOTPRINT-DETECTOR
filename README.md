@@ -1,89 +1,87 @@
-# Carbon Baseline — Phase 1 + 2 + 3
+# Carbon Baseline
 
-A personal carbon-footprint app that leads with **correcting misperceptions**, ships
-every number with a **range + source**, and uses **no bank linking and no GPS** — just
-a one-time survey and periodic check-ins.
+A web app that estimates a person's carbon footprint from a one-time survey and short weekly check-ins, and shows every number as a range with a source.
 
-This repo is **feature-complete across all three phases**: onboarding + misperception
-quiz + baseline estimate (P1), feasibility-filtered recommendation engine + weekly
-check-in + trend chart (P2), and Pods + Systemic Lever surfacing + PWA (P3).
+I built it because most carbon calculators ask for bank data or location tracking and then show a single confident figure. Here the user answers a short survey instead, starts with a quiz that checks which everyday actions they think matter most, and gets per-category estimates as ranges with links to where each factor came from. It then suggests actions that are feasible for that person and tracks changes over time. This is an estimate app that works from self-reported answers, and it does not detect or measure emissions. The repository name says "detector", but there is no sensor or ML model in it.
 
-## ⚠️  Data integrity status
+## Data status
 
-**All seeded emission factors are unverified placeholders** (`verified = false`).
-They exist so the flow renders; they are NOT accurate. The UI flags every unverified
-number with a badge and a warning, and the seed script prints a loud warning.
+All seeded emission factors in `prisma/seed/factors.india.ts` are unverified placeholders (`verified = false`). They are there so the whole flow renders, and they are not accurate figures. The UI marks every unverified number with a badge and a warning, and the seed script prints a warning when it loads them. Before showing the app to real users, the values and sources in that file need to be replaced with cited India factors (for example from the CEA CO2 Baseline Database, the India GHG Program or the IPCC emission factor database) and set to `verified: true`. I have not deployed the app, so there is no live demo.
 
-Before this goes near real users, replace the values + sources in
-`prisma/seed/factors.india.ts` with cited India factors (e.g. CEA CO2 Baseline
-Database, India GHG Program, IPCC EFDB) and set `verified: true`.
+## What it does
 
-The single component `components/emission/EmissionValue.tsx` is the only sanctioned
-way to render an emission number — its prop contract makes a bare, sourceless, or
-range-less value a TypeScript error.
+- Passwordless sign-in with an email magic link.
+- A misperception quiz where the user ranks actions by impact and then sees the sourced ranking.
+- A one-time baseline survey, followed by a results page with per-category ranges, clickable sources, flags for unverified data and a panel on what the estimate does not measure.
+- Recommendations filtered by what is feasible for the user's profile, then ranked by impact per effort. The user can adopt, consider or reject each one.
+- A two-minute weekly check-in that recalculates the estimate and adds a point to a trend chart with a confidence band.
+- Pods, which are small groups that share aggregate adoption counts only, with no per-person data and no leaderboard.
+- A public page of systemic levers linked to the action cards, and an installable PWA with an offline page.
 
-## Stack
+I left out bank or financial data, GPS or location tracking, leaderboards and carbon offsets on purpose.
 
-Next.js 15 (App Router) · TypeScript · Tailwind + shadcn-style UI · Prisma + Postgres
-(Neon) · Auth.js (email magic link) · Recharts · PWA (manifest + service worker) · Vercel.
+## How it works
 
-## Setup
+```
+quiz -> survey -> estimate (lib/estimate) -> recommend (lib/recommend) -> check-in -> new estimate
+                        |
+                  factors lookup (lib/factors): verified | unverified | missing
+```
+
+- `lib/estimate` is a pure calculation module with no database access. It returns per-category ranges and carries the `verified` and `available` flags forward, so the UI cannot show unverified or missing data as if it were accurate.
+- `lib/factors` looks up emission factors by region (default `IN`) and returns a typed `verified`, `unverified` or `missing` result.
+- `lib/recommend` filters actions by feasibility first and ranks by impact per effort second.
+- `lib/pods` generates six-character invite codes without easily confused characters and validates them.
+- `components/emission/EmissionValue.tsx` is the only component that renders an emission number. Its props require a range and a source, so a bare value is a TypeScript error.
+- The service worker (`public/sw.js`) is network-only for `/api`, network-first with an offline fallback for navigation and cache-first for static assets.
+
+## Tech stack
+
+TypeScript, Next.js 15 (App Router), React 19, Tailwind with shadcn-style components, Recharts, Prisma with Postgres (Neon), Auth.js with Nodemailer, Vitest and Testing Library.
+
+## Getting started
 
 ```bash
 npm install
-cp .env.example .env          # fill in DATABASE_URL, DIRECT_URL, AUTH_SECRET, EMAIL_*
-npx prisma migrate dev        # create schema
-npm run db:seed               # load UNVERIFIED placeholder factors + quiz items + action cards
+cp .env.example .env          # fill in DATABASE_URL, DIRECT_URL, AUTH_SECRET, EMAIL_SERVER, EMAIL_FROM
+npx prisma migrate dev        # create the schema
+npm run db:seed               # load placeholder factors, quiz items and action cards
 npm run dev
 ```
 
-`AUTH_SECRET`: generate with `npx auth secret`. `EMAIL_SERVER`/`EMAIL_FROM`: any SMTP
-(Mailtrap/Ethereal for dev).
+Generate `AUTH_SECRET` with `npx auth secret`. `EMAIL_SERVER` and `EMAIL_FROM` can point at any SMTP service, and Mailtrap or Ethereal work for development. No migrations are committed yet, so `migrate dev` creates the first one from `prisma/schema.prisma`.
 
-## Scripts
+| Script | Purpose |
+|---|---|
+| `npm run dev` | Development server |
+| `npm run build` | `prisma generate` and production build |
+| `npm run lint` | Next.js lint |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm run test` | Vitest |
+| `npm run db:seed` | Seed placeholder data |
 
-| Script             | Purpose                                            |
-| ------------------ | -------------------------------------------------- |
-| `npm run dev`      | Dev server                                         |
-| `npm run build`    | `prisma generate` + production build               |
-| `npm run test`     | Vitest (31 tests: estimate, factors, recommend, pods) |
-| `npm run db:seed`  | Seed unverified placeholder data                   |
-| `npm run db:migrate` | Prisma migrate dev                               |
+## Project structure
 
-## Full user flow
+```
+app/           pages and API routes (onboarding, results, recommendations, check-in, levers, pods)
+components/    emission display, quiz, survey, trend chart, pods, UI primitives
+lib/           estimate, factors, recommend, pods, auth, db
+prisma/        schema and seed data (factors, quiz items, actions)
+public/        service worker and icons
+```
 
-1. `/sign-in` — passwordless email link.
-2. `/onboarding/quiz` — rank actions by impact, reveal the sourced actual ranking.
-3. `/onboarding/survey` — one-time baseline survey → `BaselineProfile`.
-4. `/results` — per-category estimate as ranges with clickable sources, an explicit
-   "what this does NOT measure" panel, unverified-data flags, and (after a check-in)
-   a confidence-band trend chart.
-5. `/recommendations` — actions filtered to what's feasible for your profile, ranked
-   by impact-per-effort (not raw impact); adopt / consider / reject each. Adopted
-   cards surface the linked systemic lever ("Bigger picture" disclosure).
-6. `/check-in` — 2-minute "did anything change?" flow that recalculates the estimate
-   and snapshots it to the trend.
-7. `/levers` — public page listing all systemic levers with their linked action cards.
-8. `/pods` — create or join a small group; share aggregate adoption stats (no
-   individual data, no leaderboard).
-9. `/pods/[code]` — per-category aggregate stats for a pod (privacy-first: counts only).
-10. `/offline` — shown by the service worker when the device is offline.
+## Testing
 
-## Architecture notes
+```bash
+npm run test
+```
 
-- `lib/estimate` — pure baseline calc engine (no DB), returns per-category ranges and
-  propagates `verified` / `available` so the UI can never present unverified or
-  missing data as accurate.
-- `lib/factors` — region-aware factor lookup returning a typed
-  `verified | unverified | missing` result.
-- `lib/recommend` — pure feasibility filter (cumulative budget tags, subset match) +
-  impact-per-effort ranking. Filter runs BEFORE ranking.
-- `lib/pods` — invite code generator (6-char, confusion-char-free) + normalise/validate helpers.
-- PWA: `app/manifest.ts` (Next.js route), `public/sw.js` (network-only for `/api/*`,
-  network-first with offline fallback for navigation, cache-first for static assets).
-- Region-aware from day one (default `IN`); schema supports multiple regions.
+There are 31 test cases in five files, covering the estimate engine, factor lookup, recommendation filtering and ranking, pod helpers and the `EmissionValue` component.
 
-## Anti-goals (intentionally not built, per spec §7)
+## Status and limitations
 
-No bank/financial data integration, no GPS or location tracking, no leaderboards,
-no per-user data shown to other pod members, no carbon offsets.
+The three planned stages (estimate, recommendations with check-ins, and pods with PWA support) are implemented as a demo. The numbers it shows are placeholders until the emission factors are replaced, so the output should not be used as a real footprint. There is no committed migration history and no CI. Hosting was planned for Vercel, but I have not deployed it.
+
+## Credits
+
+Written by Abhyuday Gupta.
